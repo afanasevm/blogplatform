@@ -98,3 +98,7 @@ API реализуется через `ModelViewSet` и `DefaultRouter` в Djang
 - **Backend:** Python 3.10+, Django, Django REST Framework, `django-cors-headers`
 - **База данных:** SQLite (локальная разработка) / PostgreSQL (продакшен)
 - **Инфраструктура и деплой:** публикация Frontend и Backend на удаленном сервере
+
+## Прототип (Figma)
+
+[Макет проекта BlogPlatform в Figma](https://www.figma.com/design/yrw60dwFlSGaKTN6k5SrJL/BlogPlatform?t=L3JELzNxZrTXw1pa-1)
