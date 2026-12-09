@@ -73,11 +73,17 @@ export function App() {
         });
     }, [posts, searchQuery, selectedTopic, onlyMine]);
 
-    const featuredPost = !onlyMine && page === 1 && filteredPosts.length > 0 ? filteredPosts[0] : null;
+    const featuredPost = !onlyMine && filteredPosts.length > 0 ? filteredPosts[0] : null;
     const listPosts = featuredPost ? filteredPosts.slice(1) : filteredPosts;
 
     const totalPages = Math.max(1, Math.ceil(listPosts.length / PAGE_SIZE));
     const paginatedPosts = listPosts.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+    useEffect(() => {
+        if (page > totalPages) {
+            setPage(totalPages);
+        }
+    }, [page, totalPages]);
 
     const myPostsCount = useMemo(
         () => posts.filter((p) => p.author === CURRENT_USER.username).length,
@@ -189,26 +195,30 @@ export function App() {
                                 />
                             )}
 
-                            <div className="section-bar">
-                                <h2 className="section-bar__title">
-                                    {onlyMine ? 'Мои публикации' : 'Свежие публикации'}
-                                </h2>
-                                <span className="section-bar__meta">
-                                    Показано: {filteredPosts.length}
-                                </span>
-                            </div>
+                            {listPosts.length > 0 && (
+                                <>
+                                    <div className="section-bar">
+                                        <h2 className="section-bar__title">
+                                            {onlyMine ? 'Мои публикации' : 'Свежие публикации'}
+                                        </h2>
+                                        <span className="section-bar__meta">
+                                            Всего в ленте: {filteredPosts.length}
+                                        </span>
+                                    </div>
 
-                            <div className="posts-grid">
-                                {paginatedPosts.map((post) => (
-                                    <PostCard
-                                        key={post.id}
-                                        post={post}
-                                        onRead={setReadingPost}
-                                        onEdit={handleOpenEdit}
-                                        onDelete={handleDeletePost}
-                                    />
-                                ))}
-                            </div>
+                                    <div className="posts-grid">
+                                        {paginatedPosts.map((post) => (
+                                            <PostCard
+                                                key={post.id}
+                                                post={post}
+                                                onRead={setReadingPost}
+                                                onEdit={handleOpenEdit}
+                                                onDelete={handleDeletePost}
+                                            />
+                                        ))}
+                                    </div>
+                                </>
+                            )}
 
                             {totalPages > 1 && (
                                 <div className="pagination">
