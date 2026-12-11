@@ -1,4 +1,30 @@
 {
+  "users": [
+    {
+      "id": 1,
+      "username": "mikhail_dev",
+      "email": "mikhail.dev@example.com",
+      "date_joined": "2026-09-14T10:00:00Z"
+    },
+    {
+      "id": 2,
+      "username": "anna_frontend",
+      "email": "anna.frontend@example.com",
+      "date_joined": "2026-09-20T12:30:00Z"
+    },
+    {
+      "id": 3,
+      "username": "ivan_ops",
+      "email": "ivan.ops@example.com",
+      "date_joined": "2026-10-03T09:15:00Z"
+    },
+    {
+      "id": 4,
+      "username": "elena_k",
+      "email": "elena.k@example.com",
+      "date_joined": "2026-10-12T16:45:00Z"
+    }
+  ],
   "posts": [
     {
       "id": 1,
@@ -8,17 +34,17 @@
       "author": "mikhail_dev",
       "created_at": "2026-12-07T21:15:00Z",
       "updated_at": "2026-12-07T22:02:00Z",
-      "comments_count": 6
+      "comments_count": 2
     },
     {
       "id": 2,
       "title": "Redux Toolkit: createSlice и асинхронная работа с REST API",
       "topic": "#React",
-      "content": "Redux Toolkit убирает большую часть шаблонного кода, который раньше приходилось писать вручную при настройке actions и switch-редьюсеров.\n\nС помощью createSlice мы объединяем состояние и редьюсеры в один модуль, а в компонентах достаем данные через useSelector и отправляем события через useDispatch.",
+      "content": "Redux Toolkit убирает большую часть шаблонного кода, который раньше приходилось писать вручную при настройке actions и switch-редьюсеров.\n\nС помощью createSlice и createAsyncThunk мы объединяем состояние, редьюсеры и запросы к REST API в единый модуль, а в компонентах достаем данные через useSelector и отправляем события через useDispatch.",
       "author": "anna_frontend",
       "created_at": "2026-12-06T14:30:00Z",
       "updated_at": "2026-12-06T14:30:00Z",
-      "comments_count": 4
+      "comments_count": 2
     },
     {
       "id": 3,
@@ -28,17 +54,17 @@
       "author": "ivan_ops",
       "created_at": "2026-12-05T19:05:00Z",
       "updated_at": "2026-12-05T19:05:00Z",
-      "comments_count": 9
+      "comments_count": 2
     },
     {
       "id": 4,
       "title": "Как замокать REST API через json-server на этапе фронтенда",
       "topic": "#React",
-      "content": "Чтобы не ждать готовности бэкенда, достаточно описать db.json со списками posts и comments и поднять json-server.\n\nОн из коробки поддерживает GET, POST, PUT и DELETE, а плоская структура эндпоинтов совпадает с тем, что позже сгенерирует DefaultRouter в Django REST Framework.",
+      "content": "Чтобы не ждать готовности бэкенда, достаточно описать db.json со списками posts, comments и users и поднять json-server.\n\nОн из коробки поддерживает GET, POST, PUT и DELETE, а плоская структура эндпоинтов совпадает с тем, что позже сгенерирует DefaultRouter в Django REST Framework.",
       "author": "mikhail_dev",
       "created_at": "2026-12-02T16:20:00Z",
       "updated_at": "2026-12-02T16:20:00Z",
-      "comments_count": 3
+      "comments_count": 1
     },
     {
       "id": 5,
@@ -48,7 +74,27 @@
       "author": "elena_k",
       "created_at": "2026-12-01T11:45:00Z",
       "updated_at": "2026-12-01T11:45:00Z",
-      "comments_count": 5
+      "comments_count": 1
+    },
+    {
+      "id": 6,
+      "title": "Типизация Redux Toolkit и API-клиентов на TypeScript",
+      "topic": "#TypeScript",
+      "content": "Строгая типизация интерфейсов User, Post и Comment защищает фронтенд от рассинхронизации с API на этапе компиляции.\n\nВыносим RootState и AppDispatch в отдельный модуль хуков и описываем отдельные типы для payload создания и редактирования записей.",
+      "author": "anna_frontend",
+      "created_at": "2026-11-28T15:10:00Z",
+      "updated_at": "2026-11-28T15:10:00Z",
+      "comments_count": 1
+    },
+    {
+      "id": 7,
+      "title": "Права доступа в DRF: IsAuthenticated и проверка авторства",
+      "topic": "#Django",
+      "content": "Для публичного блога важно разделить права на чтение и изменение данных: GET-запросы открыты всем посетителям, создание записей доступно после авторизации, а редактирование и удаление — только владельцу записи.\n\nВ Django REST Framework это удобно вынести в кастомный класс пермишена IsAuthorOrReadOnly.",
+      "author": "elena_k",
+      "created_at": "2026-11-25T10:00:00Z",
+      "updated_at": "2026-11-25T10:00:00Z",
+      "comments_count": 1
     }
   ],
   "comments": [
@@ -56,15 +102,81 @@
       "id": 1,
       "post": 1,
       "author": "anna_frontend",
-      "text": "Отличный материал! Удобно, что на этапе мок-сервера структура URL такая же плоская.",
-      "created_at": "2026-12-07T21:40:00Z"
+      "text": "Отличный материал! Удобно, что на этапе мок-сервера мы сразу используем плоский маршрут /comments?post={id} — потом ничего не нужно ломать.",
+      "created_at": "2026-12-07T21:40:00Z",
+      "updated_at": "2026-12-07T21:40:00Z"
     },
     {
       "id": 2,
       "post": 1,
       "author": "mikhail_dev",
-      "text": "Спасибо! Да, переезд с json-server на DRF потом проходит без переписывания запросов.",
-      "created_at": "2026-12-07T22:05:00Z"
+      "text": "Спасибо! Да, переезд с json-server на Django REST Framework потом проходит без переписывания логики запросов.",
+      "created_at": "2026-12-07T22:05:00Z",
+      "updated_at": "2026-12-07T22:05:00Z"
+    },
+    {
+      "id": 3,
+      "post": 2,
+      "author": "mikhail_dev",
+      "text": "Отличный пример с createSlice, добавил к себе для хранения списка статей, комментариев и текущего User.",
+      "created_at": "2026-12-06T16:10:00Z",
+      "updated_at": "2026-12-06T16:10:00Z"
+    },
+    {
+      "id": 4,
+      "post": 2,
+      "author": "elena_k",
+      "text": "Очень выручает разделение слайсов по сущностям — код компонентов сразу становится компактнее.",
+      "created_at": "2026-12-06T18:25:00Z",
+      "updated_at": "2026-12-06T18:25:00Z"
+    },
+    {
+      "id": 5,
+      "post": 3,
+      "author": "mikhail_dev",
+      "text": "Проверил такую же конфигурацию Nginx + Gunicorn на тестовом сервере, статика и /api/ работают стабильно.",
+      "created_at": "2026-12-05T20:15:00Z",
+      "updated_at": "2026-12-05T20:15:00Z"
+    },
+    {
+      "id": 6,
+      "post": 3,
+      "author": "anna_frontend",
+      "text": "Полезно, что отдельно отмечен вопрос CORS и проксирования через единый домен.",
+      "created_at": "2026-12-05T21:00:00Z",
+      "updated_at": "2026-12-05T21:00:00Z"
+    },
+    {
+      "id": 7,
+      "post": 4,
+      "author": "ivan_ops",
+      "text": "Наличие json-server сильно ускоряет параллельную разработку фронтенда и бэкенда.",
+      "created_at": "2026-12-03T09:40:00Z",
+      "updated_at": "2026-12-03T09:40:00Z"
+    },
+    {
+      "id": 8,
+      "post": 5,
+      "author": "anna_frontend",
+      "text": "Каскадное удаление комментариев при удалении статьи через on_delete=models.CASCADE — очень удобная база.",
+      "created_at": "2026-12-01T14:20:00Z",
+      "updated_at": "2026-12-01T14:20:00Z"
+    },
+    {
+      "id": 9,
+      "post": 6,
+      "author": "mikhail_dev",
+      "text": "Типизированные хуки useAppDispatch и useAppSelector действительно спасают от ошибок в компонентах.",
+      "created_at": "2026-11-29T11:05:00Z",
+      "updated_at": "2026-11-29T11:05:00Z"
+    },
+    {
+      "id": 10,
+      "post": 7,
+      "author": "ivan_ops",
+      "text": "Важно еще и на фронтенде скрывать кнопки редактирования и удаления, если пользователь не является автором.",
+      "created_at": "2026-11-26T13:15:00Z",
+      "updated_at": "2026-11-26T13:15:00Z"
     }
   ]
 }

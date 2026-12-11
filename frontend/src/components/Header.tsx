@@ -1,59 +1,83 @@
-import { CURRENT_USER } from '../types';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { useAppDispatch, useAppSelector } from '../store/hooks';
+import { logout } from '../store/slices/authSlice';
+import { getInitials } from '../utils/formatDate';
 
-interface HeaderProps {
-    onlyMine: boolean;
-    onToggleOnlyMine: (onlyMine: boolean) => void;
-    onOpenCreate: () => void;
-}
+export function Header() {
+    const dispatch = useAppDispatch();
+    const navigate = useNavigate();
+    const currentUser = useAppSelector((state) => state.auth.currentUser);
 
-export function Header({ onlyMine, onToggleOnlyMine, onOpenCreate }: HeaderProps) {
+    const handleLogout = () => {
+        dispatch(logout());
+        navigate('/');
+    };
+
     return (
         <header className="masthead">
             <div className="container masthead__inner">
                 <div className="masthead__left">
-                    <button
-                        type="button"
-                        className="brand"
-                        onClick={() => onToggleOnlyMine(false)}
-                    >
+                    <Link to="/" className="brand">
                         <span className="brand__mark">B</span>
                         <span className="brand__text">
                             <span className="brand__title">BlogPlatform</span>
                             <span className="brand__subtitle">EDITORIAL JOURNAL</span>
                         </span>
-                    </button>
+                    </Link>
 
                     <nav className="nav">
-                        <button
-                            type="button"
-                            className={`nav__link ${!onlyMine ? 'nav__link--active' : ''}`}
-                            onClick={() => onToggleOnlyMine(false)}
+                        <NavLink
+                            to="/"
+                            end
+                            className={({ isActive }) =>
+                                `nav__link ${isActive ? 'nav__link--active' : ''}`
+                            }
                         >
                             Лента
-                        </button>
-                        <button
-                            type="button"
-                            className={`nav__link ${onlyMine ? 'nav__link--active' : ''}`}
-                            onClick={() => onToggleOnlyMine(true)}
+                        </NavLink>
+                        <NavLink
+                            to="/my-posts"
+                            className={({ isActive }) =>
+                                `nav__link ${isActive ? 'nav__link--active' : ''}`
+                            }
                         >
                             Мои статьи
-                        </button>
+                        </NavLink>
                     </nav>
                 </div>
 
                 <div className="masthead__right">
-                    <button
-                        type="button"
-                        className="btn btn--primary"
-                        onClick={onOpenCreate}
-                    >
-                        + Новая статья
-                    </button>
+                    {currentUser ? (
+                        <>
+                            <Link to="/posts/create" className="btn btn--primary">
+                                + Новая статья
+                            </Link>
 
-                    <div className="user-chip">
-                        <span className="avatar avatar--forest-mid">{CURRENT_USER.initials}</span>
-                        <span className="user-chip__name">{CURRENT_USER.username}</span>
-                    </div>
+                            <Link to="/my-posts" className="user-chip">
+                                <span className="avatar avatar--forest-mid">
+                                    {getInitials(currentUser.username)}
+                                </span>
+                                <span className="user-chip__name">{currentUser.username}</span>
+                            </Link>
+
+                            <button
+                                type="button"
+                                className="btn btn--outline-light"
+                                onClick={handleLogout}
+                            >
+                                Выйти
+                            </button>
+                        </>
+                    ) : (
+                        <>
+                            <Link to="/login" className="btn btn--outline-light">
+                                Войти
+                            </Link>
+                            <Link to="/register" className="btn btn--primary">
+                                Регистрация
+                            </Link>
+                        </>
+                    )}
                 </div>
             </div>
         </header>
