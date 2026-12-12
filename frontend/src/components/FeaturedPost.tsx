@@ -1,15 +1,21 @@
-import { CURRENT_USER, Post } from '../types';
-import { formatDate, getInitials } from '../utils/formatDate';
+import { Link } from 'react-router-dom';
+import { Post } from '../types';
+import { formatDate, getInitials, pluralize } from '../utils/formatDate';
 
 interface FeaturedPostProps {
     post: Post;
-    onRead: (post: Post) => void;
-    onEdit: (post: Post) => void;
+    commentsCount: number;
+    currentUsername: string | null;
     onDelete: (id: number) => void;
 }
 
-export function FeaturedPost({ post, onRead, onEdit, onDelete }: FeaturedPostProps) {
-    const isOwner = post.author === CURRENT_USER.username;
+export function FeaturedPost({
+    post,
+    commentsCount,
+    currentUsername,
+    onDelete,
+}: FeaturedPostProps) {
+    const isOwner = currentUsername === post.author;
     const preview =
         post.content.length > 150 ? `${post.content.slice(0, 150).trim()}...` : post.content;
 
@@ -17,31 +23,31 @@ export function FeaturedPost({ post, onRead, onEdit, onDelete }: FeaturedPostPro
         <article className="hero-card">
             <div className="hero-card__body">
                 <span className="pill pill--accent">ГЛАВНАЯ СТАТЬЯ • {post.topic}</span>
-                <h1 className="hero-card__title">{post.title}</h1>
+                <h1 className="hero-card__title">
+                    <Link to={`/posts/${post.id}`} className="hero-card__title-link">
+                        {post.title}
+                    </Link>
+                </h1>
                 <p className="hero-card__excerpt">{preview}</p>
 
                 <div className="hero-card__meta">
                     <span className="avatar avatar--accent">{getInitials(post.author)}</span>
                     <span>
-                        {post.author} • {formatDate(post.created_at)} • {post.comments_count}{' '}
-                        комментариев
+                        {post.author} • {formatDate(post.created_at)} • {commentsCount}{' '}
+                        {pluralize(commentsCount, ['комментарий', 'комментария', 'комментариев'])}
                     </span>
                 </div>
             </div>
 
             <div className="hero-card__actions">
-                <button type="button" className="btn btn--primary" onClick={() => onRead(post)}>
+                <Link to={`/posts/${post.id}`} className="btn btn--primary">
                     Читать статью →
-                </button>
+                </Link>
                 {isOwner && (
                     <div className="hero-card__owner-actions">
-                        <button
-                            type="button"
-                            className="btn btn--outline-light"
-                            onClick={() => onEdit(post)}
-                        >
+                        <Link to={`/posts/${post.id}/edit`} className="btn btn--outline-light">
                             Редактировать
-                        </button>
+                        </Link>
                         <button
                             type="button"
                             className="btn btn--danger"

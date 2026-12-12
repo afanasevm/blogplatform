@@ -1,4 +1,6 @@
-import { CURRENT_USER, TOPICS } from '../types';
+import { Link } from 'react-router-dom';
+import { TOPICS, User } from '../types';
+import { getInitials } from '../utils/formatDate';
 
 interface SidebarProps {
     searchQuery: string;
@@ -6,10 +8,10 @@ interface SidebarProps {
     selectedTopic: string;
     onTopicChange: (topic: string) => void;
     totalCount: number;
+    authorsCount: number;
+    currentUser: User | null;
     myPostsCount: number;
-    onlyMine: boolean;
-    onToggleOnlyMine: (onlyMine: boolean) => void;
-    onOpenCreate: () => void;
+    myCommentsCount: number;
 }
 
 export function Sidebar({
@@ -18,11 +20,13 @@ export function Sidebar({
     selectedTopic,
     onTopicChange,
     totalCount,
+    authorsCount,
+    currentUser,
     myPostsCount,
-    onlyMine,
-    onToggleOnlyMine,
-    onOpenCreate,
+    myCommentsCount,
 }: SidebarProps) {
+    const filterLabel = selectedTopic === 'ALL' ? 'все статьи' : selectedTopic;
+
     return (
         <aside className="sidebar">
             <section className="side-card">
@@ -58,43 +62,63 @@ export function Sidebar({
                         </button>
                     ))}
                 </div>
+                <div className="side-card__meta-list">
+                    <p className="side-card__hint">
+                        Активный фильтр: {filterLabel} ({totalCount})
+                    </p>
+                    <p className="side-card__subhint">Всего авторов в журнале: {authorsCount}</p>
+                </div>
             </section>
 
-            <section className="side-card side-card--profile">
-                <div className="profile-header">
-                    <span className="avatar avatar--lg avatar--forest">{CURRENT_USER.initials}</span>
-                    <div>
-                        <div className="profile-header__name">{CURRENT_USER.username}</div>
-                        <div className="profile-header__email">{CURRENT_USER.email}</div>
+            {currentUser ? (
+                <section className="side-card side-card--profile">
+                    <div className="profile-header profile-header--tinted">
+                        <span className="avatar avatar--lg avatar--forest">
+                            {getInitials(currentUser.username)}
+                        </span>
+                        <div>
+                            <div className="profile-header__name">{currentUser.username}</div>
+                            <div className="profile-header__email">{currentUser.email}</div>
+                        </div>
                     </div>
-                </div>
-                <div className="profile-stats">Ваших статей: {myPostsCount}</div>
-                <div className="profile-actions">
-                    <button
-                        type="button"
-                        className="btn btn--primary btn--full"
-                        onClick={onOpenCreate}
-                    >
-                        + Написать новую статью
-                    </button>
-                    <button
-                        type="button"
-                        className="btn btn--secondary btn--full"
-                        onClick={() => onToggleOnlyMine(!onlyMine)}
-                    >
-                        {onlyMine ? 'Показать всю ленту' : 'Открыть мои публикации'}
-                    </button>
-                </div>
-            </section>
+                    <div className="profile-stats">
+                        Ваших статей: {myPostsCount} • Комментариев: {myCommentsCount}
+                    </div>
+                    <div className="profile-actions">
+                        <Link to="/posts/create" className="btn btn--primary btn--full">
+                            + Написать новую статью
+                        </Link>
+                        <Link to="/my-posts" className="btn btn--secondary btn--full">
+                            Открыть мои публикации
+                        </Link>
+                    </div>
+                </section>
+            ) : (
+                <section className="side-card">
+                    <h3 className="side-card__title">Профиль автора</h3>
+                    <p className="side-card__guest-text">
+                        Вы просматриваете журнал как гость. Войдите, чтобы публиковать статьи и
+                        комментарии.
+                    </p>
+                    <div className="profile-actions">
+                        <Link to="/login" className="btn btn--primary btn--full">
+                            Войти в аккаунт
+                        </Link>
+                        <Link to="/register" className="btn btn--secondary btn--full">
+                            Зарегистрироваться
+                        </Link>
+                    </div>
+                </section>
+            )}
 
             <section className="side-card side-card--note">
-                <h3 className="side-card__title side-card__title--accent">CRUD с mock-сервером</h3>
+                <h3 className="side-card__title side-card__title--accent">Права доступа (CRUD)</h3>
                 <ul className="note-list">
-                    <li>GET — загрузка ленты с json-server</li>
-                    <li>POST — публикация новой статьи</li>
-                    <li>PUT — редактирование своих записей</li>
-                    <li>DELETE — удаление своих записей</li>
+                    <li>Читать ленту могут все гости</li>
+                    <li>Публиковать — после входа в аккаунт</li>
+                    <li>Править / удалять — только автор</li>
                 </ul>
+                <p className="note-sub">проверка author == request.user</p>
             </section>
         </aside>
     );
