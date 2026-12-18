@@ -29,12 +29,7 @@ export function PostDetailPage() {
     const isValidId = Boolean(id) && !Number.isNaN(postId) && postId > 0;
 
     const currentUser = useAppSelector((state) => state.auth.currentUser);
-    const {
-        items: posts,
-        currentPost,
-        detailLoading,
-        detailError,
-    } = useAppSelector((state) => state.posts);
+    const { currentPost, detailLoading, detailError } = useAppSelector((state) => state.posts);
     const {
         postComments,
         postCommentsLoading,
@@ -68,21 +63,16 @@ export function PostDetailPage() {
         }
     }, [location.hash, detailLoading, postCommentsLoading]);
 
-    const post = useMemo(() => {
-        if (currentPost && currentPost.id === postId) {
-            return currentPost;
-        }
-        return posts.find((item) => item.id === postId) ?? null;
-    }, [currentPost, posts, postId]);
+    const post = currentPost && currentPost.id === postId ? currentPost : null;
 
     const authorUser = useMemo(() => {
         if (!post) {
             return null;
         }
-        return users.find((user) => user.username === post.author) ?? null;
+        return users.find((user) => user.id === post.author) ?? null;
     }, [users, post]);
 
-    const isPostOwner = Boolean(currentUser && post && currentUser.username === post.author);
+    const isPostOwner = Boolean(currentUser && post && currentUser.id === post.author);
 
     const handleDeletePost = async () => {
         if (!post) {
@@ -111,14 +101,10 @@ export function PostDetailPage() {
             return;
         }
         setCommentValidationError('');
-        const now = new Date().toISOString();
         const result = await dispatch(
             createCommentThunk({
                 post: postId,
-                author: currentUser.username,
                 text: trimmed,
-                created_at: now,
-                updated_at: now,
             })
         );
         if (createCommentThunk.fulfilled.match(result)) {
@@ -131,9 +117,8 @@ export function PostDetailPage() {
             updateCommentThunk({
                 id: comment.id,
                 payload: {
-                    ...comment,
+                    post: comment.post,
                     text,
-                    updated_at: new Date().toISOString(),
                 },
             })
         );
@@ -194,6 +179,8 @@ export function PostDetailPage() {
         );
     }
 
+    const isPostEdited = post.updated_at.slice(0, 19) !== post.created_at.slice(0, 19);
+
     return (
         <main className="container page-content">
             <Link to="/" className="back-link">
@@ -207,8 +194,7 @@ export function PostDetailPage() {
                             <span className="pill pill--forest">{post.topic}</span>
                             <span className="article-sheet__dates">
                                 Опубликовано {formatDateTime(post.created_at)}
-                                {post.updated_at !== post.created_at &&
-                                    ` • Обновлено ${formatDateTime(post.updated_at)}`}
+                                {isPostEdited && ` • Обновлено ${formatDateTime(post.updated_at)}`}
                             </span>
                         </div>
 
@@ -290,7 +276,7 @@ export function PostDetailPage() {
                                         key={comment.id}
                                         comment={comment}
                                         isOwner={Boolean(
-                                            currentUser && currentUser.username === comment.author
+                                            currentUser && currentUser.id === comment.author
                                         )}
                                         isSubmitting={commentSubmitting}
                                         onUpdate={handleUpdateComment}
@@ -307,10 +293,10 @@ export function PostDetailPage() {
                         <div className="aside-eyebrow">АВТОР ПУБЛИКАЦИИ</div>
                         <div className="aside-author">
                             <span className="avatar avatar--lg avatar--forest">
-                                {getInitials(post.author)}
+                                {getInitials(post.author_username)}
                             </span>
                             <div>
-                                <div className="aside-author__name">{post.author}</div>
+                                <div className="aside-author__name">{post.author_username}</div>
                                 <div className="aside-author__since">
                                     {authorUser
                                         ? `На платформе с ${formatDate(authorUser.date_joined)}`

@@ -78,7 +78,9 @@ export function Sidebar({
                         </span>
                         <div>
                             <div className="profile-header__name">{currentUser.username}</div>
-                            <div className="profile-header__email">{currentUser.email}</div>
+                            {currentUser.email && (
+                                <div className="profile-header__email">{currentUser.email}</div>
+                            )}
                         </div>
                     </div>
                     <div className="profile-stats">

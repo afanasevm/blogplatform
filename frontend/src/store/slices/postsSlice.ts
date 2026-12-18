@@ -1,12 +1,33 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
-import { deleteComment, getCommentsByPost } from '../../api/commentsApi';
 import { createPost, deletePost, getPostById, getPosts, updatePost } from '../../api/postsApi';
-import { Post, PostPayload } from '../../types';
+import { PaginatedResponse, Post, PostPayload } from '../../types';
+import { logoutThunk } from './authSlice';
+import { createCommentThunk, deleteCommentThunk } from './commentsSlice';
+
+interface FetchHomeFeedArgs {
+    page: number;
+    pageSize: number;
+    topic: string;
+    search: string;
+}
+
+interface FetchHomeFeedResult {
+    featuredPost: Post | null;
+    feedPosts: Post[];
+    feedTotalCount: number;
+    listTotalCount: number;
+}
 
 interface PostsState {
-    items: Post[];
+    featuredPost: Post | null;
+    feedPosts: Post[];
+    feedTotalCount: number;
+    listTotalCount: number;
+    myPosts: Post[];
+    myPostsTotalCount: number;
     currentPost: Post | null;
     loading: boolean;
+    myPostsLoading: boolean;
     detailLoading: boolean;
     submitting: boolean;
     error: string | null;
@@ -14,27 +35,96 @@ interface PostsState {
 }
 
 const initialState: PostsState = {
-    items: [],
+    featuredPost: null,
+    feedPosts: [],
+    feedTotalCount: 0,
+    listTotalCount: 0,
+    myPosts: [],
+    myPostsTotalCount: 0,
     currentPost: null,
     loading: false,
+    myPostsLoading: false,
     detailLoading: false,
     submitting: false,
     error: null,
     detailError: null,
 };
 
-export const fetchPosts = createAsyncThunk<Post[], void, { rejectValue: string }>(
-    'posts/fetchPosts',
-    async (_, { rejectWithValue }) => {
+function updatePostCommentDelta(state: PostsState, postId: number, delta: number): void {
+    const apply = (post: Post | null): Post | null => {
+        if (!post || post.id !== postId) {
+            return post;
+        }
+        return { ...post, comments_count: Math.max(0, post.comments_count + delta) };
+    };
+    state.featuredPost = apply(state.featuredPost);
+    state.currentPost = apply(state.currentPost);
+    state.feedPosts = state.feedPosts.map((post) => apply(post) as Post);
+    state.myPosts = state.myPosts.map((post) => apply(post) as Post);
+}
+
+export const fetchHomeFeed = createAsyncThunk<
+    FetchHomeFeedResult,
+    FetchHomeFeedArgs,
+    { rejectValue: string }
+>('posts/fetchHomeFeed', async ({ page, pageSize, topic, search }, { rejectWithValue }) => {
+    try {
+        const firstPage = await getPosts({ page: 1, pageSize: 1, topic, search });
+        const featuredPost = firstPage.results[0] ?? null;
+        if (!featuredPost || firstPage.count <= 1) {
+            return {
+                featuredPost,
+                feedPosts: [],
+                feedTotalCount: firstPage.count,
+                listTotalCount: 0,
+            };
+        }
+
+        const listPage = await getPosts({
+            page,
+            pageSize,
+            topic,
+            search,
+            exclude: featuredPost.id,
+        });
+        return {
+            featuredPost,
+            feedPosts: listPage.results,
+            feedTotalCount: firstPage.count,
+            listTotalCount: listPage.count,
+        };
+    } catch (err) {
+        const message =
+            err instanceof Error ? err.message : 'Не удалось загрузить статьи с сервера Django.';
+        return rejectWithValue(
+            `${message}. Убедитесь, что запущен backend-сервер: python manage.py runserver 8000.`
+        );
+    }
+});
+
+export const fetchMyPosts = createAsyncThunk<
+    PaginatedResponse<Post>,
+    number,
+    { rejectValue: string }
+>('posts/fetchMyPosts', async (authorId, { rejectWithValue }) => {
+    try {
+        return await getPosts({ author: authorId, pageSize: 100 });
+    } catch (err) {
+        return rejectWithValue(
+            err instanceof Error ? err.message : 'Не удалось загрузить ваши публикации.'
+        );
+    }
+});
+
+export const fetchMyPostsCount = createAsyncThunk<number, number, { rejectValue: string }>(
+    'posts/fetchMyPostsCount',
+    async (authorId, { rejectWithValue }) => {
         try {
-            return await getPosts();
+            const res = await getPosts({ author: authorId, pageSize: 1 });
+            return res.count;
         } catch (err) {
-            const message =
-                err instanceof Error
-                    ? err.message
-                    : 'Не удалось загрузить статьи с тестового сервера.';
             return rejectWithValue(
-                `${message}. Убедитесь, что запущен mock-сервер: npm run server (порт 3001).`
+                err instanceof Error ? err.message : 'Не удалось получить число ваших статей.'
             );
         }
     }
@@ -68,7 +158,7 @@ export const createPostThunk = createAsyncThunk<Post, PostPayload, { rejectValue
 
 export const updatePostThunk = createAsyncThunk<
     Post,
-    { id: number; payload: Post },
+    { id: number; payload: PostPayload },
     { rejectValue: string }
 >('posts/updatePost', async ({ id, payload }, { rejectWithValue }) => {
     try {
@@ -82,12 +172,6 @@ export const deletePostThunk = createAsyncThunk<number, number, { rejectValue: s
     'posts/deletePost',
     async (id, { rejectWithValue }) => {
         try {
-            try {
-                const postComments = await getCommentsByPost(id);
-                await Promise.allSettled(postComments.map((comment) => deleteComment(comment.id)));
-            } catch {
-                // Continue deleting the post even if comment cleanup fails
-            }
             await deletePost(id);
             return id;
         } catch (err) {
@@ -112,17 +196,36 @@ const postsSlice = createSlice({
     },
     extraReducers: (builder) => {
         builder
-            .addCase(fetchPosts.pending, (state) => {
+            .addCase(fetchHomeFeed.pending, (state) => {
                 state.loading = true;
                 state.error = null;
             })
-            .addCase(fetchPosts.fulfilled, (state, action) => {
+            .addCase(fetchHomeFeed.fulfilled, (state, action) => {
                 state.loading = false;
-                state.items = action.payload;
+                state.featuredPost = action.payload.featuredPost;
+                state.feedPosts = action.payload.feedPosts;
+                state.feedTotalCount = action.payload.feedTotalCount;
+                state.listTotalCount = action.payload.listTotalCount;
             })
-            .addCase(fetchPosts.rejected, (state, action) => {
+            .addCase(fetchHomeFeed.rejected, (state, action) => {
                 state.loading = false;
                 state.error = action.payload ?? 'Ошибка загрузки статей.';
+            })
+            .addCase(fetchMyPosts.pending, (state) => {
+                state.myPostsLoading = true;
+                state.error = null;
+            })
+            .addCase(fetchMyPosts.fulfilled, (state, action) => {
+                state.myPostsLoading = false;
+                state.myPosts = action.payload.results;
+                state.myPostsTotalCount = action.payload.count;
+            })
+            .addCase(fetchMyPosts.rejected, (state, action) => {
+                state.myPostsLoading = false;
+                state.error = action.payload ?? 'Ошибка загрузки публикаций автора.';
+            })
+            .addCase(fetchMyPostsCount.fulfilled, (state, action) => {
+                state.myPostsTotalCount = action.payload;
             })
             .addCase(fetchPostById.pending, (state) => {
                 state.detailLoading = true;
@@ -131,10 +234,6 @@ const postsSlice = createSlice({
             .addCase(fetchPostById.fulfilled, (state, action) => {
                 state.detailLoading = false;
                 state.currentPost = action.payload;
-                const index = state.items.findIndex((item) => item.id === action.payload.id);
-                if (index >= 0) {
-                    state.items[index] = action.payload;
-                }
             })
             .addCase(fetchPostById.rejected, (state, action) => {
                 state.detailLoading = false;
@@ -147,8 +246,9 @@ const postsSlice = createSlice({
             })
             .addCase(createPostThunk.fulfilled, (state, action) => {
                 state.submitting = false;
-                state.items = [action.payload, ...state.items];
                 state.currentPost = action.payload;
+                state.myPosts = [action.payload, ...state.myPosts];
+                state.myPostsTotalCount += 1;
             })
             .addCase(createPostThunk.rejected, (state, action) => {
                 state.submitting = false;
@@ -160,12 +260,18 @@ const postsSlice = createSlice({
             })
             .addCase(updatePostThunk.fulfilled, (state, action) => {
                 state.submitting = false;
-                state.items = state.items.map((item) =>
-                    item.id === action.payload.id ? action.payload : item
-                );
                 if (state.currentPost?.id === action.payload.id) {
                     state.currentPost = action.payload;
                 }
+                if (state.featuredPost?.id === action.payload.id) {
+                    state.featuredPost = action.payload;
+                }
+                state.feedPosts = state.feedPosts.map((post) =>
+                    post.id === action.payload.id ? action.payload : post
+                );
+                state.myPosts = state.myPosts.map((post) =>
+                    post.id === action.payload.id ? action.payload : post
+                );
             })
             .addCase(updatePostThunk.rejected, (state, action) => {
                 state.submitting = false;
@@ -175,13 +281,32 @@ const postsSlice = createSlice({
                 state.error = null;
             })
             .addCase(deletePostThunk.fulfilled, (state, action) => {
-                state.items = state.items.filter((item) => item.id !== action.payload);
-                if (state.currentPost?.id === action.payload) {
+                const deletedId = action.payload;
+                const wasMine = state.myPosts.some((post) => post.id === deletedId);
+                state.myPosts = state.myPosts.filter((post) => post.id !== deletedId);
+                if (wasMine) {
+                    state.myPostsTotalCount = Math.max(0, state.myPostsTotalCount - 1);
+                }
+                if (state.currentPost?.id === deletedId) {
                     state.currentPost = null;
+                }
+                state.feedPosts = state.feedPosts.filter((post) => post.id !== deletedId);
+                if (state.featuredPost?.id === deletedId) {
+                    state.featuredPost = null;
                 }
             })
             .addCase(deletePostThunk.rejected, (state, action) => {
                 state.error = action.payload ?? 'Ошибка удаления статьи.';
+            })
+            .addCase(createCommentThunk.fulfilled, (state, action) => {
+                updatePostCommentDelta(state, action.payload.post, 1);
+            })
+            .addCase(deleteCommentThunk.fulfilled, (state, action) => {
+                updatePostCommentDelta(state, action.payload.postId, -1);
+            })
+            .addCase(logoutThunk.fulfilled, (state) => {
+                state.myPosts = [];
+                state.myPostsTotalCount = 0;
             });
     },
 });

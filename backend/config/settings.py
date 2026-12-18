@@ -136,8 +136,11 @@ CSRF_TRUSTED_ORIGINS = [
 ]
 
 REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.SessionAuthentication',
+    ],
     'DEFAULT_PERMISSION_CLASSES': [
-        'rest_framework.permissions.AllowAny',
+        'blog.permissions.IsAuthorOrReadOnly',
     ],
     'DEFAULT_PAGINATION_CLASS': 'blog.pagination.StandardResultsSetPagination',
     'PAGE_SIZE': 10,

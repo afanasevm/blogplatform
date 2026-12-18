@@ -4,18 +4,12 @@ import { formatDate, getInitials, pluralize } from '../utils/formatDate';
 
 interface FeaturedPostProps {
     post: Post;
-    commentsCount: number;
-    currentUsername: string | null;
+    currentUserId: number | null;
     onDelete: (id: number) => void;
 }
 
-export function FeaturedPost({
-    post,
-    commentsCount,
-    currentUsername,
-    onDelete,
-}: FeaturedPostProps) {
-    const isOwner = currentUsername === post.author;
+export function FeaturedPost({ post, currentUserId, onDelete }: FeaturedPostProps) {
+    const isOwner = currentUserId !== null && currentUserId === post.author;
     const preview =
         post.content.length > 150 ? `${post.content.slice(0, 150).trim()}...` : post.content;
 
@@ -31,10 +25,17 @@ export function FeaturedPost({
                 <p className="hero-card__excerpt">{preview}</p>
 
                 <div className="hero-card__meta">
-                    <span className="avatar avatar--accent">{getInitials(post.author)}</span>
+                    <span className="avatar avatar--accent">
+                        {getInitials(post.author_username)}
+                    </span>
                     <span>
-                        {post.author} • {formatDate(post.created_at)} • {commentsCount}{' '}
-                        {pluralize(commentsCount, ['комментарий', 'комментария', 'комментариев'])}
+                        {post.author_username} • {formatDate(post.created_at)} •{' '}
+                        {post.comments_count}{' '}
+                        {pluralize(post.comments_count, [
+                            'комментарий',
+                            'комментария',
+                            'комментариев',
+                        ])}
                     </span>
                 </div>
             </div>

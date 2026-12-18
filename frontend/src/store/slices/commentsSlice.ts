@@ -1,56 +1,65 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
-import {
-    createComment,
-    deleteComment,
-    getAllComments,
-    getCommentsByPost,
-    updateComment,
-} from '../../api/commentsApi';
-import { patchPostCommentsCount } from '../../api/postsApi';
-import { Comment, CommentPayload } from '../../types';
-import { deletePostThunk } from './postsSlice';
+import { createComment, deleteComment, getComments, updateComment } from '../../api/commentsApi';
+import { Comment, CommentPayload, PaginatedResponse } from '../../types';
+import { logoutThunk } from './authSlice';
 
 interface CommentsState {
-    items: Comment[];
     postComments: Comment[];
-    loaded: boolean;
-    loading: boolean;
+    myComments: Comment[];
+    myCommentsTotalCount: number;
     postCommentsLoading: boolean;
+    myCommentsLoading: boolean;
     submitting: boolean;
     error: string | null;
 }
 
 const initialState: CommentsState = {
-    items: [],
     postComments: [],
-    loaded: false,
-    loading: false,
+    myComments: [],
+    myCommentsTotalCount: 0,
     postCommentsLoading: false,
+    myCommentsLoading: false,
     submitting: false,
     error: null,
 };
 
-export const fetchAllComments = createAsyncThunk<Comment[], void, { rejectValue: string }>(
-    'comments/fetchAllComments',
-    async (_, { rejectWithValue }) => {
-        try {
-            return await getAllComments();
-        } catch (err) {
-            return rejectWithValue(
-                err instanceof Error ? err.message : 'Не удалось загрузить комментарии.'
-            );
-        }
+export const fetchCommentsByPost = createAsyncThunk<
+    PaginatedResponse<Comment>,
+    number,
+    { rejectValue: string }
+>('comments/fetchCommentsByPost', async (postId, { rejectWithValue }) => {
+    try {
+        return await getComments({ post: postId, pageSize: 100 });
+    } catch (err) {
+        return rejectWithValue(
+            err instanceof Error ? err.message : 'Не удалось загрузить комментарии к статье.'
+        );
     }
-);
+});
 
-export const fetchCommentsByPost = createAsyncThunk<Comment[], number, { rejectValue: string }>(
-    'comments/fetchCommentsByPost',
-    async (postId, { rejectWithValue }) => {
+export const fetchMyComments = createAsyncThunk<
+    PaginatedResponse<Comment>,
+    number,
+    { rejectValue: string }
+>('comments/fetchMyComments', async (authorId, { rejectWithValue }) => {
+    try {
+        return await getComments({ author: authorId, ordering: '-created_at', pageSize: 100 });
+    } catch (err) {
+        return rejectWithValue(
+            err instanceof Error ? err.message : 'Не удалось загрузить ваши комментарии.'
+        );
+    }
+});
+
+export const fetchMyCommentsCount = createAsyncThunk<number, number, { rejectValue: string }>(
+    'comments/fetchMyCommentsCount',
+    async (authorId, { rejectWithValue }) => {
         try {
-            return await getCommentsByPost(postId);
+            const res = await getComments({ author: authorId, pageSize: 1 });
+            return res.count;
         } catch (err) {
             return rejectWithValue(
-                err instanceof Error ? err.message : 'Не удалось загрузить комментарии к статье.'
+                err instanceof Error ? err.message : 'Не удалось получить статистику комментариев.'
             );
         }
     }
@@ -62,14 +71,7 @@ export const createCommentThunk = createAsyncThunk<
     { rejectValue: string }
 >('comments/createComment', async (payload, { rejectWithValue }) => {
     try {
-        const created = await createComment(payload);
-        try {
-            const postComments = await getCommentsByPost(payload.post);
-            await patchPostCommentsCount(payload.post, postComments.length);
-        } catch {
-            // Count sync is best-effort
-        }
-        return created;
+        return await createComment(payload);
     } catch (err) {
         return rejectWithValue(
             err instanceof Error ? err.message : 'Не удалось добавить комментарий.'
@@ -79,7 +81,7 @@ export const createCommentThunk = createAsyncThunk<
 
 export const updateCommentThunk = createAsyncThunk<
     Comment,
-    { id: number; payload: Comment },
+    { id: number; payload: CommentPayload },
     { rejectValue: string }
 >('comments/updateComment', async ({ id, payload }, { rejectWithValue }) => {
     try {
@@ -98,12 +100,6 @@ export const deleteCommentThunk = createAsyncThunk<
 >('comments/deleteComment', async ({ id, postId }, { rejectWithValue }) => {
     try {
         await deleteComment(id);
-        try {
-            const postComments = await getCommentsByPost(postId);
-            await patchPostCommentsCount(postId, postComments.length);
-        } catch {
-            // Count sync is best-effort
-        }
         return { id, postId };
     } catch (err) {
         return rejectWithValue(
@@ -126,29 +122,32 @@ const commentsSlice = createSlice({
     },
     extraReducers: (builder) => {
         builder
-            .addCase(fetchAllComments.pending, (state) => {
-                state.loading = true;
-            })
-            .addCase(fetchAllComments.fulfilled, (state, action) => {
-                state.loading = false;
-                state.loaded = true;
-                state.items = action.payload;
-            })
-            .addCase(fetchAllComments.rejected, (state, action) => {
-                state.loading = false;
-                state.error = action.payload ?? 'Ошибка загрузки комментариев.';
-            })
             .addCase(fetchCommentsByPost.pending, (state) => {
                 state.postCommentsLoading = true;
                 state.error = null;
             })
             .addCase(fetchCommentsByPost.fulfilled, (state, action) => {
                 state.postCommentsLoading = false;
-                state.postComments = action.payload;
+                state.postComments = action.payload.results;
             })
             .addCase(fetchCommentsByPost.rejected, (state, action) => {
                 state.postCommentsLoading = false;
                 state.error = action.payload ?? 'Ошибка загрузки комментариев к статье.';
+            })
+            .addCase(fetchMyComments.pending, (state) => {
+                state.myCommentsLoading = true;
+            })
+            .addCase(fetchMyComments.fulfilled, (state, action) => {
+                state.myCommentsLoading = false;
+                state.myComments = action.payload.results;
+                state.myCommentsTotalCount = action.payload.count;
+            })
+            .addCase(fetchMyComments.rejected, (state, action) => {
+                state.myCommentsLoading = false;
+                state.error = action.payload ?? 'Ошибка загрузки ваших комментариев.';
+            })
+            .addCase(fetchMyCommentsCount.fulfilled, (state, action) => {
+                state.myCommentsTotalCount = action.payload;
             })
             .addCase(createCommentThunk.pending, (state) => {
                 state.submitting = true;
@@ -157,7 +156,8 @@ const commentsSlice = createSlice({
             .addCase(createCommentThunk.fulfilled, (state, action) => {
                 state.submitting = false;
                 state.postComments = [...state.postComments, action.payload];
-                state.items = [action.payload, ...state.items];
+                state.myComments = [action.payload, ...state.myComments];
+                state.myCommentsTotalCount += 1;
             })
             .addCase(createCommentThunk.rejected, (state, action) => {
                 state.submitting = false;
@@ -172,7 +172,7 @@ const commentsSlice = createSlice({
                 state.postComments = state.postComments.map((item) =>
                     item.id === action.payload.id ? action.payload : item
                 );
-                state.items = state.items.map((item) =>
+                state.myComments = state.myComments.map((item) =>
                     item.id === action.payload.id ? action.payload : item
                 );
             })
@@ -184,16 +184,18 @@ const commentsSlice = createSlice({
                 state.postComments = state.postComments.filter(
                     (item) => item.id !== action.payload.id
                 );
-                state.items = state.items.filter((item) => item.id !== action.payload.id);
+                const removedMine = state.myComments.some((item) => item.id === action.payload.id);
+                state.myComments = state.myComments.filter((item) => item.id !== action.payload.id);
+                if (removedMine || state.myCommentsTotalCount > 0) {
+                    state.myCommentsTotalCount = Math.max(0, state.myCommentsTotalCount - 1);
+                }
             })
             .addCase(deleteCommentThunk.rejected, (state, action) => {
                 state.error = action.payload ?? 'Ошибка удаления комментария.';
             })
-            .addCase(deletePostThunk.fulfilled, (state, action) => {
-                state.items = state.items.filter((item) => item.post !== action.payload);
-                state.postComments = state.postComments.filter(
-                    (item) => item.post !== action.payload
-                );
+            .addCase(logoutThunk.fulfilled, (state) => {
+                state.myComments = [];
+                state.myCommentsTotalCount = 0;
             });
     },
 });

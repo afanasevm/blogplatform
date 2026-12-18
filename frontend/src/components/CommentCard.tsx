@@ -41,7 +41,9 @@ export function CommentCard({
         }
     };
 
-    const isEdited = Boolean(comment.updated_at && comment.updated_at !== comment.created_at);
+    const isEdited = Boolean(
+        comment.updated_at && comment.updated_at.slice(0, 19) !== comment.created_at.slice(0, 19)
+    );
 
     return (
         <article className={`comment-card ${isOwner ? 'comment-card--owner' : ''}`}>
@@ -50,9 +52,9 @@ export function CommentCard({
                     <span
                         className={`avatar avatar--sm ${isOwner ? 'avatar--accent' : 'avatar--forest'}`}
                     >
-                        {getInitials(comment.author)}
+                        {getInitials(comment.author_username)}
                     </span>
-                    <span className="comment-card__author-name">{comment.author}</span>
+                    <span className="comment-card__author-name">{comment.author_username}</span>
                     <span className="comment-card__date">
                         • {formatDateTime(comment.created_at)}
                         {isEdited && ' • изменено'}

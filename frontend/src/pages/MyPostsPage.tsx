@@ -1,64 +1,46 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { PostCard } from '../components/PostCard';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
-import { deletePostThunk } from '../store/slices/postsSlice';
+import { fetchMyComments } from '../store/slices/commentsSlice';
+import { deletePostThunk, fetchMyPosts } from '../store/slices/postsSlice';
 import { formatDate, formatDateTime, getInitials } from '../utils/formatDate';
 
 export function MyPostsPage() {
     const dispatch = useAppDispatch();
-    const currentUser = useAppSelector((state) => state.auth.currentUser);
-    const { items: posts, loading: postsLoading } = useAppSelector((state) => state.posts);
-    const { items: comments, loaded: commentsLoaded } = useAppSelector((state) => state.comments);
+    const { currentUser, authChecked } = useAppSelector((state) => state.auth);
+    const { myPosts, myPostsLoading, error: postsError } = useAppSelector((state) => state.posts);
+    const { myComments } = useAppSelector((state) => state.comments);
 
-    const postsById = useMemo(() => {
-        const map = new Map<number, string>();
-        for (const post of posts) {
-            map.set(post.id, post.title);
+    useEffect(() => {
+        if (currentUser) {
+            dispatch(fetchMyPosts(currentUser.id));
+            dispatch(fetchMyComments(currentUser.id));
         }
-        return map;
-    }, [posts]);
-
-    const commentsCountByPost = useMemo(() => {
-        const counts = new Map<number, number>();
-        for (const comment of comments) {
-            counts.set(comment.post, (counts.get(comment.post) ?? 0) + 1);
-        }
-        return counts;
-    }, [comments]);
-
-    const myPosts = useMemo(() => {
-        if (!currentUser) {
-            return [];
-        }
-        return posts.filter((post) => post.author === currentUser.username);
-    }, [posts, currentUser]);
-
-    const myComments = useMemo(() => {
-        if (!currentUser) {
-            return [];
-        }
-        return comments
-            .filter((comment) => comment.author === currentUser.username)
-            .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-    }, [comments, currentUser]);
+    }, [dispatch, currentUser]);
 
     const responsesCount = useMemo(() => {
-        return myPosts.reduce((sum, post) => {
-            const count = commentsLoaded
-                ? (commentsCountByPost.get(post.id) ?? 0)
-                : post.comments_count;
-            return sum + count;
-        }, 0);
-    }, [myPosts, commentsLoaded, commentsCountByPost]);
+        return myPosts.reduce((sum, post) => sum + post.comments_count, 0);
+    }, [myPosts]);
 
     const handleDeletePost = async (id: number) => {
         const confirmed = window.confirm('Удалить эту статью? Действие нельзя отменить.');
         if (!confirmed) {
             return;
         }
-        await dispatch(deletePostThunk(id));
+        const result = await dispatch(deletePostThunk(id));
+        if (deletePostThunk.fulfilled.match(result) && currentUser) {
+            dispatch(fetchMyComments(currentUser.id));
+        }
     };
+
+    if (!authChecked) {
+        return (
+            <main className="container page-content">
+                <div className="state-box">Загружаем данные профиля...</div>
+            </main>
+        );
+    }
 
     if (!currentUser) {
         return (
@@ -96,8 +78,8 @@ export function MyPostsPage() {
                             <span className="author-banner__badge">АВТОРИЗОВАННЫЙ АВТОР</span>
                         </div>
                         <p className="author-banner__meta">
-                            Email: {currentUser.email} • Дата регистрации (date_joined):{' '}
-                            {formatDate(currentUser.date_joined)}
+                            {currentUser.email ? `Email: ${currentUser.email} • ` : ''}
+                            Дата регистрации (date_joined): {formatDate(currentUser.date_joined)}
                         </p>
                         <div className="author-banner__stats">
                             <div className="author-stat">
@@ -125,11 +107,13 @@ export function MyPostsPage() {
                 <div className="section-bar">
                     <h2 className="section-bar__title">Мои публикации ({myPosts.length})</h2>
                     <span className="section-bar__meta">
-                        Фильтр: author = {currentUser.username}
+                        Фильтр: GET /api/posts/?author={currentUser.id}
                     </span>
                 </div>
 
-                {postsLoading && posts.length === 0 ? (
+                {postsError && <div className="alert alert--error">{postsError}</div>}
+
+                {myPostsLoading && myPosts.length === 0 ? (
                     <div className="state-box">Загружаем ваши публикации...</div>
                 ) : (
                     <div className="my-posts-grid">
@@ -137,12 +121,7 @@ export function MyPostsPage() {
                             <PostCard
                                 key={post.id}
                                 post={post}
-                                commentsCount={
-                                    commentsLoaded
-                                        ? (commentsCountByPost.get(post.id) ?? 0)
-                                        : post.comments_count
-                                }
-                                currentUsername={currentUser.username}
+                                currentUserId={currentUser.id}
                                 onDelete={handleDeletePost}
                                 forceOwnerStyle
                             />
@@ -175,8 +154,7 @@ export function MyPostsPage() {
                 ) : (
                     <ul className="recent-comments-list">
                         {myComments.slice(0, 5).map((comment) => {
-                            const postTitle =
-                                postsById.get(comment.post) ?? `Статья #${comment.post}`;
+                            const postTitle = comment.post_title ?? `Статья #${comment.post}`;
                             return (
                                 <li key={comment.id} className="recent-comment-item">
                                     <Link

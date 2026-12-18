@@ -4,97 +4,77 @@ import { FeaturedPost } from '../components/FeaturedPost';
 import { PostCard } from '../components/PostCard';
 import { Sidebar } from '../components/Sidebar';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
-import { fetchAllComments } from '../store/slices/commentsSlice';
-import { deletePostThunk, fetchPosts } from '../store/slices/postsSlice';
+import { deletePostThunk, fetchHomeFeed, fetchMyPostsCount } from '../store/slices/postsSlice';
 import { fetchUsers } from '../store/slices/usersSlice';
 
 const PAGE_SIZE = 4;
 
 export function HomePage() {
     const dispatch = useAppDispatch();
-    const { items: posts, loading, error } = useAppSelector((state) => state.posts);
-    const { items: comments, loaded: commentsLoaded } = useAppSelector((state) => state.comments);
-    const { items: users } = useAppSelector((state) => state.users);
+    const {
+        featuredPost,
+        feedPosts,
+        feedTotalCount,
+        listTotalCount,
+        myPostsTotalCount,
+        loading,
+        error,
+    } = useAppSelector((state) => state.posts);
+    const myCommentsTotalCount = useAppSelector((state) => state.comments.myCommentsTotalCount);
+    const { items: users, totalCount: usersTotalCount } = useAppSelector((state) => state.users);
     const currentUser = useAppSelector((state) => state.auth.currentUser);
 
     const [searchQuery, setSearchQuery] = useState('');
+    const [debouncedSearch, setDebouncedSearch] = useState('');
     const [selectedTopic, setSelectedTopic] = useState('ALL');
     const [page, setPage] = useState(1);
 
     useEffect(() => {
-        setPage(1);
-    }, [searchQuery, selectedTopic]);
-
-    const commentsCountByPost = useMemo(() => {
-        const counts = new Map<number, number>();
-        for (const comment of comments) {
-            counts.set(comment.post, (counts.get(comment.post) ?? 0) + 1);
-        }
-        return counts;
-    }, [comments]);
-
-    const getPostCommentsCount = (postId: number, fallback: number): number => {
-        if (!commentsLoaded) {
-            return fallback;
-        }
-        return commentsCountByPost.get(postId) ?? 0;
-    };
-
-    const filteredPosts = useMemo(() => {
-        const query = searchQuery.trim().toLowerCase();
-        return posts.filter((post) => {
-            if (selectedTopic !== 'ALL' && post.topic !== selectedTopic) {
-                return false;
-            }
-            if (!query) {
-                return true;
-            }
-            return (
-                post.title.toLowerCase().includes(query) ||
-                post.content.toLowerCase().includes(query) ||
-                post.topic.toLowerCase().includes(query) ||
-                post.author.toLowerCase().includes(query)
-            );
-        });
-    }, [posts, searchQuery, selectedTopic]);
-
-    // Keep featuredPost pinned regardless of pagination page to prevent layout shift and duplicates
-    const featuredPost = filteredPosts.length > 0 ? filteredPosts[0] : null;
-    const listPosts = featuredPost ? filteredPosts.slice(1) : [];
-
-    const totalPages = Math.max(1, Math.ceil(listPosts.length / PAGE_SIZE));
-    const paginatedPosts = listPosts.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+        const timer = window.setTimeout(() => {
+            setDebouncedSearch(searchQuery.trim());
+        }, 250);
+        return () => window.clearTimeout(timer);
+    }, [searchQuery]);
 
     useEffect(() => {
-        if (page > totalPages) {
+        setPage(1);
+    }, [debouncedSearch, selectedTopic]);
+
+    useEffect(() => {
+        dispatch(
+            fetchHomeFeed({
+                page,
+                pageSize: PAGE_SIZE,
+                topic: selectedTopic,
+                search: debouncedSearch,
+            })
+        );
+    }, [dispatch, page, selectedTopic, debouncedSearch]);
+
+    const totalPages = Math.max(1, Math.ceil(listTotalCount / PAGE_SIZE));
+
+    useEffect(() => {
+        if (!loading && page > totalPages) {
             setPage(totalPages);
         }
-    }, [page, totalPages]);
+    }, [loading, page, totalPages]);
 
     const authorsCount = useMemo(() => {
-        if (users.length > 0) {
-            return users.length;
+        if (usersTotalCount > 0) {
+            return usersTotalCount;
         }
-        return new Set(posts.map((post) => post.author)).size;
-    }, [users, posts]);
-
-    const myPostsCount = useMemo(() => {
-        if (!currentUser) {
-            return 0;
-        }
-        return posts.filter((post) => post.author === currentUser.username).length;
-    }, [posts, currentUser]);
-
-    const myCommentsCount = useMemo(() => {
-        if (!currentUser) {
-            return 0;
-        }
-        return comments.filter((comment) => comment.author === currentUser.username).length;
-    }, [comments, currentUser]);
+        return users.length;
+    }, [usersTotalCount, users.length]);
 
     const handleRetry = () => {
-        dispatch(fetchPosts());
-        dispatch(fetchAllComments());
+        dispatch(
+            fetchHomeFeed({
+                page,
+                pageSize: PAGE_SIZE,
+                topic: selectedTopic,
+                search: debouncedSearch,
+            })
+        );
         dispatch(fetchUsers());
     };
 
@@ -103,7 +83,25 @@ export function HomePage() {
         if (!confirmed) {
             return;
         }
-        await dispatch(deletePostThunk(id));
+        const result = await dispatch(deletePostThunk(id));
+        if (deletePostThunk.fulfilled.match(result)) {
+            const nextPage = feedPosts.length === 1 && page > 1 ? page - 1 : page;
+            if (nextPage !== page) {
+                setPage(nextPage);
+            } else {
+                dispatch(
+                    fetchHomeFeed({
+                        page,
+                        pageSize: PAGE_SIZE,
+                        topic: selectedTopic,
+                        search: debouncedSearch,
+                    })
+                );
+            }
+            if (currentUser) {
+                dispatch(fetchMyPostsCount(currentUser.id));
+            }
+        }
     };
 
     return (
@@ -122,9 +120,9 @@ export function HomePage() {
                     </div>
                 )}
 
-                {loading && posts.length === 0 ? (
+                {loading && !featuredPost ? (
                     <div className="state-box">Загружаем статьи с сервера...</div>
-                ) : filteredPosts.length === 0 ? (
+                ) : !featuredPost ? (
                     <div className="state-box">
                         <p>По выбранным условиям статей пока нет.</p>
                         {currentUser ? (
@@ -139,38 +137,27 @@ export function HomePage() {
                     </div>
                 ) : (
                     <>
-                        {featuredPost && (
-                            <FeaturedPost
-                                post={featuredPost}
-                                commentsCount={getPostCommentsCount(
-                                    featuredPost.id,
-                                    featuredPost.comments_count
-                                )}
-                                currentUsername={currentUser?.username ?? null}
-                                onDelete={handleDeletePost}
-                            />
-                        )}
+                        <FeaturedPost
+                            post={featuredPost}
+                            currentUserId={currentUser?.id ?? null}
+                            onDelete={handleDeletePost}
+                        />
 
-                        {listPosts.length > 0 && (
+                        {feedPosts.length > 0 && (
                             <>
                                 <div className="section-bar">
                                     <h2 className="section-bar__title">Свежие публикации</h2>
                                     <span className="section-bar__meta">
-                                        Всего в ленте: {filteredPosts.length} • Сортировка: сначала
-                                        новые
+                                        Всего в ленте: {feedTotalCount} • Сортировка: сначала новые
                                     </span>
                                 </div>
 
                                 <div className="posts-grid">
-                                    {paginatedPosts.map((post) => (
+                                    {feedPosts.map((post) => (
                                         <PostCard
                                             key={post.id}
                                             post={post}
-                                            commentsCount={getPostCommentsCount(
-                                                post.id,
-                                                post.comments_count
-                                            )}
-                                            currentUsername={currentUser?.username ?? null}
+                                            currentUserId={currentUser?.id ?? null}
                                             onDelete={handleDeletePost}
                                         />
                                     ))}
@@ -219,11 +206,11 @@ export function HomePage() {
                 onSearchChange={setSearchQuery}
                 selectedTopic={selectedTopic}
                 onTopicChange={setSelectedTopic}
-                totalCount={filteredPosts.length}
+                totalCount={feedTotalCount}
                 authorsCount={authorsCount}
                 currentUser={currentUser}
-                myPostsCount={myPostsCount}
-                myCommentsCount={myCommentsCount}
+                myPostsCount={myPostsTotalCount}
+                myCommentsCount={myCommentsTotalCount}
             />
         </main>
     );

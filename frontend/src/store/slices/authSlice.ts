@@ -1,83 +1,126 @@
-import { createSlice, PayloadAction } from '@reduxjs/toolkit';
-import { DEFAULT_USER, User } from '../../types';
-import { fetchUsers } from './usersSlice';
-
-const AUTH_USER_STORAGE_KEY = 'blogplatform_auth_user';
-const AUTH_LOGGED_OUT_KEY = 'blogplatform_logged_out';
-
-function loadInitialUser(): User | null {
-    try {
-        if (localStorage.getItem(AUTH_LOGGED_OUT_KEY) === 'true') {
-            return null;
-        }
-        const raw = localStorage.getItem(AUTH_USER_STORAGE_KEY);
-        if (raw) {
-            const parsed = JSON.parse(raw) as Partial<User>;
-            if (parsed.username && parsed.email && parsed.date_joined) {
-                return {
-                    id: typeof parsed.id === 'number' ? parsed.id : DEFAULT_USER.id,
-                    username: parsed.username,
-                    email: parsed.email,
-                    date_joined: parsed.date_joined,
-                };
-            }
-        }
-    } catch {
-        // Ignore storage errors and fall back to default demo user
-    }
-    return DEFAULT_USER;
-}
-
-function persistUser(user: User | null): void {
-    try {
-        if (user) {
-            localStorage.removeItem(AUTH_LOGGED_OUT_KEY);
-            localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(user));
-        } else {
-            localStorage.setItem(AUTH_LOGGED_OUT_KEY, 'true');
-            localStorage.removeItem(AUTH_USER_STORAGE_KEY);
-        }
-    } catch {
-        // Ignore storage errors in restricted environments
-    }
-}
+import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
+import { fetchCurrentUser, login, logout, register } from '../../api/authApi';
+import { LoginPayload, RegisterPayload, User } from '../../types';
 
 interface AuthState {
     currentUser: User | null;
+    authChecked: boolean;
+    submitting: boolean;
+    error: string | null;
 }
 
 const initialState: AuthState = {
-    currentUser: loadInitialUser(),
+    currentUser: null,
+    authChecked: false,
+    submitting: false,
+    error: null,
 };
+
+export const fetchCurrentUserThunk = createAsyncThunk<User | null, void, { rejectValue: string }>(
+    'auth/fetchCurrentUser',
+    async (_, { rejectWithValue }) => {
+        try {
+            return await fetchCurrentUser();
+        } catch (err) {
+            return rejectWithValue(
+                err instanceof Error ? err.message : 'Не удалось проверить текущую сессию.'
+            );
+        }
+    }
+);
+
+export const loginThunk = createAsyncThunk<User, LoginPayload, { rejectValue: string }>(
+    'auth/login',
+    async (payload, { rejectWithValue }) => {
+        try {
+            return await login(payload);
+        } catch (err) {
+            return rejectWithValue(
+                err instanceof Error ? err.message : 'Не удалось выполнить вход.'
+            );
+        }
+    }
+);
+
+export const registerThunk = createAsyncThunk<User, RegisterPayload, { rejectValue: string }>(
+    'auth/register',
+    async (payload, { rejectWithValue }) => {
+        try {
+            return await register(payload);
+        } catch (err) {
+            return rejectWithValue(
+                err instanceof Error ? err.message : 'Не удалось зарегистрироваться.'
+            );
+        }
+    }
+);
+
+export const logoutThunk = createAsyncThunk<void, void, { rejectValue: string }>(
+    'auth/logout',
+    async (_, { rejectWithValue }) => {
+        try {
+            await logout();
+        } catch (err) {
+            return rejectWithValue(
+                err instanceof Error ? err.message : 'Не удалось выйти из аккаунта.'
+            );
+        }
+    }
+);
 
 const authSlice = createSlice({
     name: 'auth',
     initialState,
     reducers: {
-        loginSuccess(state, action: PayloadAction<User>) {
-            state.currentUser = action.payload;
-            persistUser(action.payload);
-        },
-        logout(state) {
-            state.currentUser = null;
-            persistUser(null);
+        clearAuthError(state) {
+            state.error = null;
         },
     },
     extraReducers: (builder) => {
-        builder.addCase(fetchUsers.fulfilled, (state, action) => {
-            if (!state.currentUser) {
-                return;
-            }
-            const matched = action.payload.find(
-                (user) => user.username.toLowerCase() === state.currentUser?.username.toLowerCase()
-            );
-            if (matched) {
-                state.currentUser = matched;
-                persistUser(matched);
-            }
-        });
+        builder
+            .addCase(fetchCurrentUserThunk.fulfilled, (state, action) => {
+                state.currentUser = action.payload;
+                state.authChecked = true;
+            })
+            .addCase(fetchCurrentUserThunk.rejected, (state) => {
+                state.currentUser = null;
+                state.authChecked = true;
+            })
+            .addCase(loginThunk.pending, (state) => {
+                state.submitting = true;
+                state.error = null;
+            })
+            .addCase(loginThunk.fulfilled, (state, action) => {
+                state.submitting = false;
+                state.currentUser = action.payload;
+                state.authChecked = true;
+            })
+            .addCase(loginThunk.rejected, (state, action) => {
+                state.submitting = false;
+                state.error = action.payload ?? 'Ошибка входа.';
+            })
+            .addCase(registerThunk.pending, (state) => {
+                state.submitting = true;
+                state.error = null;
+            })
+            .addCase(registerThunk.fulfilled, (state, action) => {
+                state.submitting = false;
+                state.currentUser = action.payload;
+                state.authChecked = true;
+            })
+            .addCase(registerThunk.rejected, (state, action) => {
+                state.submitting = false;
+                state.error = action.payload ?? 'Ошибка регистрации.';
+            })
+            .addCase(logoutThunk.fulfilled, (state) => {
+                state.currentUser = null;
+                state.error = null;
+            })
+            .addCase(logoutThunk.rejected, (state) => {
+                state.currentUser = null;
+            });
     },
 });
 
-export const { loginSuccess, logout } = authSlice.actions;
+export const { clearAuthError } = authSlice.actions;
 export default authSlice.reducer;

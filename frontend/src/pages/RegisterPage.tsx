@@ -1,63 +1,64 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AuthSplitCover } from '../components/AuthSplitCover';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
-import { loginSuccess } from '../store/slices/authSlice';
-import { upsertLocalUser } from '../store/slices/usersSlice';
-import { User } from '../types';
+import { clearAuthError, registerThunk } from '../store/slices/authSlice';
 
 export function RegisterPage() {
     const dispatch = useAppDispatch();
     const navigate = useNavigate();
-    const users = useAppSelector((state) => state.users.items);
+    const { submitting, error: serverError } = useAppSelector((state) => state.auth);
 
     const [username, setUsername] = useState('');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [passwordConfirm, setPasswordConfirm] = useState('');
-    const [error, setError] = useState('');
+    const [validationError, setValidationError] = useState('');
 
-    const handleSubmit = (e: FormEvent) => {
+    useEffect(() => {
+        dispatch(clearAuthError());
+        return () => {
+            dispatch(clearAuthError());
+        };
+    }, [dispatch]);
+
+    const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
         const trimmedUsername = username.trim();
         const trimmedEmail = email.trim();
 
         if (!trimmedUsername || !trimmedEmail || !password || !passwordConfirm) {
-            setError('Заполните все обязательные поля.');
+            setValidationError('Заполните все обязательные поля.');
             return;
         }
         if (!trimmedEmail.includes('@')) {
-            setError('Введите корректный адрес электронной почты.');
+            setValidationError('Введите корректный адрес электронной почты.');
             return;
         }
         if (password.length < 8) {
-            setError('Пароль должен содержать минимум 8 символов.');
+            setValidationError('Пароль должен содержать минимум 8 символов.');
             return;
         }
         if (password !== passwordConfirm) {
-            setError('Пароли не совпадают.');
+            setValidationError('Пароли не совпадают.');
             return;
         }
-        const duplicate = users.some(
-            (user) => user.username.toLowerCase() === trimmedUsername.toLowerCase()
+
+        setValidationError('');
+        const result = await dispatch(
+            registerThunk({
+                username: trimmedUsername,
+                email: trimmedEmail,
+                password,
+                password_confirm: passwordConfirm,
+            })
         );
-        if (duplicate) {
-            setError(`Пользователь с именем "${trimmedUsername}" уже существует.`);
-            return;
+        if (registerThunk.fulfilled.match(result)) {
+            navigate('/');
         }
-
-        setError('');
-        const newUser: User = {
-            id: Date.now(),
-            username: trimmedUsername,
-            email: trimmedEmail,
-            date_joined: new Date().toISOString(),
-        };
-
-        dispatch(upsertLocalUser(newUser));
-        dispatch(loginSuccess(newUser));
-        navigate('/');
     };
+
+    const displayError = validationError || serverError;
 
     return (
         <div className="auth-page">
@@ -102,8 +103,10 @@ export function RegisterPage() {
                         </p>
 
                         <form className="auth-form" onSubmit={handleSubmit}>
-                            {error && (
-                                <div className="alert alert--error alert--compact">{error}</div>
+                            {displayError && (
+                                <div className="alert alert--error alert--compact">
+                                    {displayError}
+                                </div>
                             )}
 
                             <label className="field">
@@ -150,8 +153,12 @@ export function RegisterPage() {
                                 />
                             </label>
 
-                            <button type="submit" className="btn btn--primary btn--lg btn--full">
-                                Создать аккаунт
+                            <button
+                                type="submit"
+                                className="btn btn--primary btn--lg btn--full"
+                                disabled={submitting}
+                            >
+                                {submitting ? 'Регистрация...' : 'Создать аккаунт'}
                             </button>
                         </form>
 

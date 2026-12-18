@@ -4,20 +4,18 @@ import { formatDate, getInitials } from '../utils/formatDate';
 
 interface PostCardProps {
     post: Post;
-    commentsCount: number;
-    currentUsername: string | null;
+    currentUserId: number | null;
     onDelete: (id: number) => void;
     forceOwnerStyle?: boolean;
 }
 
 export function PostCard({
     post,
-    commentsCount,
-    currentUsername,
+    currentUserId,
     onDelete,
     forceOwnerStyle = false,
 }: PostCardProps) {
-    const isOwner = currentUsername === post.author;
+    const isOwner = currentUserId !== null && currentUserId === post.author;
     const excerpt =
         post.content.length > 115 ? `${post.content.slice(0, 115).trim()}...` : post.content;
 
@@ -31,7 +29,7 @@ export function PostCard({
                             to={`/posts/${post.id}#comments`}
                             className="post-card__comments-meta"
                         >
-                            Комм.: {commentsCount}
+                            Комм.: {post.comments_count}
                         </Link>
                     )}
                     <span className="post-card__date">{formatDate(post.created_at)}</span>
@@ -51,9 +49,9 @@ export function PostCard({
                     <span
                         className={`avatar avatar--sm ${isOwner ? 'avatar--accent' : 'avatar--forest'}`}
                     >
-                        {getInitials(post.author)}
+                        {getInitials(post.author_username)}
                     </span>
-                    <span className="post-card__author-name">{post.author}</span>
+                    <span className="post-card__author-name">{post.author_username}</span>
                 </div>
 
                 {isOwner ? (
@@ -71,7 +69,7 @@ export function PostCard({
                     </div>
                 ) : (
                     <Link to={`/posts/${post.id}#comments`} className="link-btn">
-                        Комментарии: {commentsCount} →
+                        Комментарии: {post.comments_count} →
                     </Link>
                 )}
             </div>

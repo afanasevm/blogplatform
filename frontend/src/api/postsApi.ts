@@ -1,36 +1,60 @@
-import { Post, PostPayload } from '../types';
+import { PaginatedResponse, Post, PostPayload } from '../types';
 import { apiRequest, jsonRequestInit } from './client';
 
-export function getPosts(): Promise<Post[]> {
-    return apiRequest<Post[]>('/posts?_sort=created_at&_order=desc', 'Ошибка загрузки статей');
+export interface GetPostsParams {
+    page?: number;
+    pageSize?: number;
+    topic?: string;
+    author?: string | number;
+    search?: string;
+    exclude?: number;
+}
+
+export function getPosts(params: GetPostsParams = {}): Promise<PaginatedResponse<Post>> {
+    const searchParams = new URLSearchParams();
+    if (params.page) {
+        searchParams.set('page', String(params.page));
+    }
+    if (params.pageSize) {
+        searchParams.set('page_size', String(params.pageSize));
+    }
+    if (params.topic && params.topic !== 'ALL') {
+        searchParams.set('topic', params.topic);
+    }
+    if (params.author !== undefined && params.author !== '') {
+        searchParams.set('author', String(params.author));
+    }
+    if (params.search && params.search.trim()) {
+        searchParams.set('search', params.search.trim());
+    }
+    if (params.exclude !== undefined) {
+        searchParams.set('exclude', String(params.exclude));
+    }
+    const query = searchParams.toString();
+    return apiRequest<PaginatedResponse<Post>>(
+        `/posts/${query ? `?${query}` : ''}`,
+        'Ошибка загрузки статей'
+    );
 }
 
 export function getPostById(id: number): Promise<Post> {
-    return apiRequest<Post>(`/posts/${id}`, 'Ошибка загрузки статьи');
+    return apiRequest<Post>(`/posts/${id}/`, 'Ошибка загрузки статьи');
 }
 
 export function createPost(payload: PostPayload): Promise<Post> {
-    return apiRequest<Post>('/posts', 'Ошибка создания статьи', jsonRequestInit('POST', payload));
+    return apiRequest<Post>('/posts/', 'Ошибка создания статьи', jsonRequestInit('POST', payload));
 }
 
-export function updatePost(id: number, payload: Post): Promise<Post> {
+export function updatePost(id: number, payload: PostPayload): Promise<Post> {
     return apiRequest<Post>(
-        `/posts/${id}`,
+        `/posts/${id}/`,
         'Ошибка обновления статьи',
         jsonRequestInit('PUT', payload)
     );
 }
 
-export function patchPostCommentsCount(id: number, commentsCount: number): Promise<Post> {
-    return apiRequest<Post>(
-        `/posts/${id}`,
-        'Ошибка обновления счетчика комментариев',
-        jsonRequestInit('PATCH', { comments_count: commentsCount })
-    );
-}
-
 export function deletePost(id: number): Promise<void> {
-    return apiRequest<void>(`/posts/${id}`, 'Ошибка удаления статьи', {
+    return apiRequest<void>(`/posts/${id}/`, 'Ошибка удаления статьи', {
         method: 'DELETE',
     });
 }

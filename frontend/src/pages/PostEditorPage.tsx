@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import {
@@ -19,9 +19,8 @@ export function PostEditorPage() {
     const postId = Number(id);
     const isValidEditId = isEditMode && !Number.isNaN(postId) && postId > 0;
 
-    const currentUser = useAppSelector((state) => state.auth.currentUser);
+    const { currentUser, authChecked } = useAppSelector((state) => state.auth);
     const {
-        items: posts,
         currentPost,
         detailLoading,
         detailError,
@@ -29,15 +28,8 @@ export function PostEditorPage() {
         error: submitError,
     } = useAppSelector((state) => state.posts);
 
-    const editingPost = useMemo(() => {
-        if (!isValidEditId) {
-            return null;
-        }
-        if (currentPost && currentPost.id === postId) {
-            return currentPost;
-        }
-        return posts.find((item) => item.id === postId) ?? null;
-    }, [isValidEditId, currentPost, posts, postId]);
+    const editingPost =
+        isValidEditId && currentPost && currentPost.id === postId ? currentPost : null;
 
     const [title, setTitle] = useState('');
     const [topic, setTopic] = useState<string>(TOPICS[0]);
@@ -68,6 +60,14 @@ export function PostEditorPage() {
     }, [isEditMode, editingPost]);
 
     const backPath = isValidEditId ? `/posts/${postId}` : '/';
+
+    if (!authChecked) {
+        return (
+            <main className="container page-content">
+                <div className="state-box">Проверяем сессию пользователя...</div>
+            </main>
+        );
+    }
 
     if (!currentUser) {
         return (
@@ -135,14 +135,16 @@ export function PostEditorPage() {
         );
     }
 
-    if (isEditMode && editingPost && editingPost.author !== currentUser.username) {
+    if (isEditMode && editingPost && editingPost.author !== currentUser.id) {
         return (
             <main className="container page-content">
                 <Link to={`/posts/${editingPost.id}`} className="back-link">
                     ← Вернуться к статье
                 </Link>
                 <div className="state-box">
-                    <p>Редактировать статью может только её автор ({editingPost.author}).</p>
+                    <p>
+                        Редактировать статью может только её автор ({editingPost.author_username}).
+                    </p>
                     <Link to={`/posts/${editingPost.id}`} className="btn btn--primary">
                         Вернуться к чтению
                     </Link>
@@ -167,18 +169,15 @@ export function PostEditorPage() {
         }
 
         setValidationError('');
-        const now = new Date().toISOString();
 
         if (isEditMode && editingPost) {
             const result = await dispatch(
                 updatePostThunk({
                     id: editingPost.id,
                     payload: {
-                        ...editingPost,
                         title: trimmedTitle,
                         topic: trimmedTopic,
                         content: trimmedContent,
-                        updated_at: now,
                     },
                 })
             );
@@ -191,10 +190,6 @@ export function PostEditorPage() {
                     title: trimmedTitle,
                     topic: trimmedTopic,
                     content: trimmedContent,
-                    author: currentUser.username,
-                    created_at: now,
-                    updated_at: now,
-                    comments_count: 0,
                 })
             );
             if (createPostThunk.fulfilled.match(result)) {

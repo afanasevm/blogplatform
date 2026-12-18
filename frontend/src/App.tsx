@@ -8,19 +8,27 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { PostDetailPage } from './pages/PostDetailPage';
 import { PostEditorPage } from './pages/PostEditorPage';
 import { RegisterPage } from './pages/RegisterPage';
-import { useAppDispatch } from './store/hooks';
-import { fetchAllComments } from './store/slices/commentsSlice';
-import { fetchPosts } from './store/slices/postsSlice';
+import { useAppDispatch, useAppSelector } from './store/hooks';
+import { fetchCurrentUserThunk } from './store/slices/authSlice';
+import { fetchMyCommentsCount } from './store/slices/commentsSlice';
+import { fetchMyPostsCount } from './store/slices/postsSlice';
 import { fetchUsers } from './store/slices/usersSlice';
 
 export function App() {
     const dispatch = useAppDispatch();
+    const currentUserId = useAppSelector((state) => state.auth.currentUser?.id ?? null);
 
     useEffect(() => {
+        dispatch(fetchCurrentUserThunk());
         dispatch(fetchUsers());
-        dispatch(fetchPosts());
-        dispatch(fetchAllComments());
     }, [dispatch]);
+
+    useEffect(() => {
+        if (currentUserId !== null) {
+            dispatch(fetchMyPostsCount(currentUserId));
+            dispatch(fetchMyCommentsCount(currentUserId));
+        }
+    }, [dispatch, currentUserId]);
 
     return (
         <Routes>

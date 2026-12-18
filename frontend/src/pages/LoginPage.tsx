@@ -1,49 +1,54 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AuthSplitCover } from '../components/AuthSplitCover';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
-import { loginSuccess } from '../store/slices/authSlice';
+import { clearAuthError, loginThunk } from '../store/slices/authSlice';
 
 export function LoginPage() {
     const dispatch = useAppDispatch();
     const navigate = useNavigate();
     const users = useAppSelector((state) => state.users.items);
+    const { submitting, error: serverError } = useAppSelector((state) => state.auth);
 
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
-    const [error, setError] = useState('');
+    const [validationError, setValidationError] = useState('');
 
-    const handleSubmit = (e: FormEvent) => {
+    useEffect(() => {
+        dispatch(clearAuthError());
+        return () => {
+            dispatch(clearAuthError());
+        };
+    }, [dispatch]);
+
+    const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
         const trimmedUsername = username.trim();
-        if (!trimmedUsername || !password.trim()) {
-            setError('Введите имя пользователя и пароль.');
+        if (!trimmedUsername || !password) {
+            setValidationError('Введите имя пользователя и пароль.');
             return;
         }
 
-        setError('');
-        const existingUser = users.find(
-            (user) => user.username.toLowerCase() === trimmedUsername.toLowerCase()
+        setValidationError('');
+        const result = await dispatch(
+            loginThunk({
+                username: trimmedUsername,
+                password,
+            })
         );
-
-        dispatch(
-            loginSuccess(
-                existingUser ?? {
-                    id: Date.now(),
-                    username: trimmedUsername,
-                    email: `${trimmedUsername}@example.com`,
-                    date_joined: new Date().toISOString(),
-                }
-            )
-        );
-        navigate('/');
+        if (loginThunk.fulfilled.match(result)) {
+            navigate('/');
+        }
     };
 
     const handleQuickDemoSelect = (demoUsername: string) => {
         setUsername(demoUsername);
-        setPassword('demo12345');
-        setError('');
+        setPassword('blogpass123');
+        setValidationError('');
+        dispatch(clearAuthError());
     };
+
+    const displayError = validationError || serverError;
 
     return (
         <div className="auth-page">
@@ -87,8 +92,10 @@ export function LoginPage() {
                         </p>
 
                         <form className="auth-form" onSubmit={handleSubmit}>
-                            {error && (
-                                <div className="alert alert--error alert--compact">{error}</div>
+                            {displayError && (
+                                <div className="alert alert--error alert--compact">
+                                    {displayError}
+                                </div>
                             )}
 
                             <label className="field">
@@ -115,9 +122,11 @@ export function LoginPage() {
 
                             {users.length > 0 && (
                                 <div className="demo-users">
-                                    <span className="demo-users__label">Быстрый выбор автора:</span>
+                                    <span className="demo-users__label">
+                                        Тестовые авторы (пароль: blogpass123):
+                                    </span>
                                     <div className="demo-users__list">
-                                        {users.map((user) => (
+                                        {users.slice(0, 4).map((user) => (
                                             <button
                                                 key={user.id}
                                                 type="button"
@@ -131,8 +140,12 @@ export function LoginPage() {
                                 </div>
                             )}
 
-                            <button type="submit" className="btn btn--primary btn--lg btn--full">
-                                Войти в аккаунт
+                            <button
+                                type="submit"
+                                className="btn btn--primary btn--lg btn--full"
+                                disabled={submitting}
+                            >
+                                {submitting ? 'Вход...' : 'Войти в аккаунт'}
                             </button>
                         </form>
 

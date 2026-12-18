@@ -1,6 +1,6 @@
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
-import { logout } from '../store/slices/authSlice';
+import { logoutThunk } from '../store/slices/authSlice';
 import { getInitials } from '../utils/formatDate';
 
 export function Header() {
@@ -8,8 +8,8 @@ export function Header() {
     const navigate = useNavigate();
     const currentUser = useAppSelector((state) => state.auth.currentUser);
 
-    const handleLogout = () => {
-        dispatch(logout());
+    const handleLogout = async () => {
+        await dispatch(logoutThunk());
         navigate('/');
     };
 
