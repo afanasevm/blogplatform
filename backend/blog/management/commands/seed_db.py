@@ -196,8 +196,18 @@ class Command(BaseCommand):
 
     help = 'Seed database with sample users, posts, and comments for local development.'
 
+    def add_arguments(self, parser) -> None:
+        parser.add_argument(
+            '--if-empty',
+            action='store_true',
+            help='Skip seeding if the database already contains users or posts.',
+        )
+
     @transaction.atomic
     def handle(self, *args, **options) -> None:
+        if options.get('if_empty') and (User.objects.exists() or Post.objects.exists()):
+            self.stdout.write('Database already populated; skipping seed.')
+            return
         users_map: dict[str, User] = {}
         for item in SAMPLE_USERS:
             user, created = User.objects.get_or_create(

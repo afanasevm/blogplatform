@@ -1,9 +1,14 @@
+from pathlib import Path
+
+from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.models import User
 from django.db.models import Count, Q, QuerySet
+from django.http import HttpResponse
 from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
+from django.views.generic import View
 from rest_framework import permissions, status, viewsets
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -170,3 +175,23 @@ class CommentViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(post_id=int(post_id))
 
         return _filter_by_author(queryset, self.request.query_params.get('author'))
+
+
+@method_decorator(ensure_csrf_cookie, name='dispatch')
+class FrontendAppView(View):
+    """Serve the built React SPA index.html for client-side routes."""
+
+    def get(self, request, *args, **kwargs) -> HttpResponse:
+        index_path = Path(settings.FRONTEND_DIST_DIR) / 'index.html'
+        if not index_path.is_file():
+            return HttpResponse(
+                'Frontend bundle is not built. Run "npm run build" in frontend/.',
+                status=503,
+                content_type='text/plain; charset=utf-8',
+            )
+        response = HttpResponse(
+            index_path.read_text(encoding='utf-8'),
+            content_type='text/html; charset=utf-8',
+        )
+        response['Cache-Control'] = 'no-cache'
+        return response

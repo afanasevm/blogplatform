@@ -1,5 +1,9 @@
+import tempfile
+from pathlib import Path
+
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.core.management import call_command
+from django.test import TestCase, override_settings
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -265,3 +269,39 @@ class BlogAPITests(_BlogFixtureMixin, APITestCase):
         self.assertEqual(cors_res.status_code, status.HTTP_200_OK)
         self.assertEqual(cors_res['Access-Control-Allow-Origin'], 'http://localhost:3000')
         self.assertEqual(cors_res['Access-Control-Allow-Credentials'], 'true')
+
+    def test_spa_fallback_serves_index_or_503_and_sets_csrf(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            index_file = Path(tmp_dir) / 'index.html'
+            index_file.write_text('<html><body>BlogPlatform SPA</body></html>', encoding='utf-8')
+
+            with override_settings(FRONTEND_DIST_DIR=Path(tmp_dir)):
+                root_res = self.client.get('/')
+                self.assertEqual(root_res.status_code, status.HTTP_200_OK)
+                self.assertIn('BlogPlatform SPA', root_res.content.decode('utf-8'))
+                self.assertIn('csrftoken', root_res.cookies)
+
+                route_res = self.client.get('/posts/1')
+                self.assertEqual(route_res.status_code, status.HTTP_200_OK)
+                self.assertIn('BlogPlatform SPA', route_res.content.decode('utf-8'))
+
+                asset_res = self.client.get('/assets/missing.js')
+                self.assertEqual(asset_res.status_code, status.HTTP_404_NOT_FOUND)
+
+            missing_dir = Path(tmp_dir) / 'nonexistent'
+            with override_settings(FRONTEND_DIST_DIR=missing_dir):
+                unavailable_res = self.client.get('/')
+                self.assertEqual(unavailable_res.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+
+    def test_seed_db_if_empty_flag(self) -> None:
+        initial_posts = Post.objects.count()
+        call_command('seed_db', if_empty=True)
+        self.assertEqual(Post.objects.count(), initial_posts)
+
+        Comment.objects.all().delete()
+        Post.objects.all().delete()
+        User.objects.all().delete()
+        call_command('seed_db', if_empty=True)
+        self.assertEqual(User.objects.count(), 4)
+        self.assertEqual(Post.objects.count(), 7)
+        self.assertEqual(Comment.objects.count(), 10)

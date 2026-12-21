@@ -1,0 +1,15 @@
+.git/
+.DS_Store
+backend/.venv/
+backend/venv/
+backend/__pycache__/
+backend/*/__pycache__/
+backend/*/*/__pycache__/
+backend/db.sqlite3
+backend/staticfiles/
+backend/.env
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+*.pyc
+*.log
